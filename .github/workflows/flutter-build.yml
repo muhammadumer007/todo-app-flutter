@@ -20,6 +20,62 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Gradle Maven Central Mirror
+        shell: bash
+        run: |
+          GRADLE_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_DIR/init.d"
+          cat <<'EOF' > "$GRADLE_DIR/init.d/maven-mirror.gradle"
+          settingsEvaluated { settings ->
+              def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
+              settings.pluginManagement { pm ->
+                  pm.repositories.each { repo ->
+                      if (repo instanceof MavenArtifactRepository) {
+                          def urlStr = repo.url.toString()
+                          if (urlStr.contains("repo.maven.apache.org") || urlStr.contains("repo1.maven.org")) {
+                              repo.setUrl(mirrorUrl)
+                          }
+                      }
+                  }
+                  if (pm.repositories.isEmpty()) {
+                      pm.repositories.maven { url = mirrorUrl }
+                      pm.repositories.google()
+                      pm.repositories.gradlePluginPortal()
+                  }
+              }
+              settings.dependencyResolutionManagement { drm ->
+                  drm.repositories.each { repo ->
+                      if (repo instanceof MavenArtifactRepository) {
+                          def urlStr = repo.url.toString()
+                          if (urlStr.contains("repo.maven.apache.org") || urlStr.contains("repo1.maven.org")) {
+                              repo.setUrl(mirrorUrl)
+                          }
+                      }
+                  }
+              }
+          }
+
+          allprojects {
+              buildscript.repositories.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def urlStr = repo.url.toString()
+                      if (urlStr.contains("repo.maven.apache.org") || urlStr.contains("repo1.maven.org")) {
+                          repo.setUrl("https://maven-central.storage-download.googleapis.com/maven2")
+                      }
+                  }
+              }
+          }
+          EOF
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
